@@ -1,0 +1,65 @@
+symbol: "NIFTYBEES.NS"
+benchmark: "^NSEI"
+start_date: "2018-01-01"
+
+monitoring:
+  freshness_days: 3
+  completed_day_cutoff_hour: 16
+
+data_quality:
+  adjustments:
+    NIFTYBEES_NS:
+      - start: "2019-12-19"
+        end: "2019-12-20"
+        price_multiplier: 10.0
+        volume_multiplier: 1.0
+        reason: "Temporary reciprocal 10x Yahoo Finance quote anomaly; raw cache remains unchanged."
+  max_close_change: 0.35
+
+splits:
+  train: 0.60
+  validation: 0.20
+  test: 0.20
+
+factors:
+  trend_short: 63
+  trend_long: 126
+  trend_skip_recent: 5
+  trend_quantile_window: 252
+  regime_sma: 100
+  volatility_window: 20
+  volatility_quantile_window: 252
+  volume_window: 20
+  overnight_window: 20
+  mapping_window: 252
+
+weights:
+  trend_persistence: 0.30
+  market_regime: 0.25
+  inverse_volatility: 0.15
+  volume_accumulation: 0.15
+  overnight_drift: 0.15
+
+signals:
+  buy_threshold: 0.58
+  sell_threshold: 0.42
+  periodic_profit_target: 0.01
+  periodic_profit_frequency: "monthly"
+
+risk:
+  initial_capital: 100000.0
+  max_risk_per_trade: 0.01
+  max_position_fraction: 1.0
+  stop_loss_pct: 0.04
+  profit_target_pct: 0.08
+  max_drawdown_pct: 0.15
+  breaker_cooldown_days: 21
+  max_total_loss_pct: 0.15
+  commission_bps: 10.0
+  stt_bps: 0.1
+  slippage_bps: 5.0
+
+backtest:
+  trading_days: 252
+  periods_per_year: 252
+
