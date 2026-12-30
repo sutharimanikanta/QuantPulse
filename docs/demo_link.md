@@ -1,9 +1,9 @@
 # Demo Link
 
-- Local live demo: [http://localhost:8501](http://localhost:8501)
-- Start command: `streamlit run scripts/streamlit_app.py`
+- Local demo: `http://localhost:8501`
+- Start command: `python -m streamlit run scripts/streamlit_app.py`
+- Public demo placeholder: `ADD_STREAMLIT_CLOUD_URL_HERE`
 
-For the hackathon portal, use this local URL only for an on-device presentation.
-If a public URL field is mandatory, deploy the repository’s Streamlit app to a
-service approved by the team and replace this value with that public HTTPS URL.
-No third-party publication was performed without credentials or authorization.
+Deploy from GitHub using Streamlit Community Cloud, then replace the placeholder
+with the generated public URL. Do not publish a local URL as if it were publicly
+accessible.

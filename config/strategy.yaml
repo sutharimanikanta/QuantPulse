@@ -4,6 +4,7 @@ start_date: "2018-01-01"
 
 monitoring:
   freshness_days: 3
+  stale_error_days: 10
   completed_day_cutoff_hour: 16
 
 data_quality:

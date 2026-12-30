@@ -1,196 +1,559 @@
-# Dumroo Hackathon 2026: Five-Factor Trading Decision System
+# QuantPulse — Explainable Five-Factor Trading Research Platform
 
-A deterministic, long-only research system for `NIFTYBEES.NS` against `^NSEI`.
-It uses no machine learning, LLM inference, or deep-learning model in the trading
-decision loop.
+[Open Live Demo](ADD_STREAMLIT_CLOUD_URL_HERE)
 
-## Factors
+> **Research and paper-trading software only. Not financial advice, a broker
+> integration, or a profitable-trading guarantee.**
 
-1. **Trend Persistence**: 60% 63-day and 40% 126-day momentum, each calculated
-   after skipping the latest five days and converted to a causal rolling rank.
-2. **Market Regime**: NIFTY 50 above SMA(100), paired with 20-day realized
-   volatility at or below its rolling 75th percentile.
-3. **Inverse Volatility**: inverse causal percentile rank of annualized 20-day
-   asset volatility.
-4. **Volume-Confirmed Accumulation**: log up-volume/down-volume ratio over 20
-   days, bounded from causal historical 5th/95th percentiles.
-5. **Overnight-to-Intraday Drift**: cumulative 20-day difference between
-   overnight and intraday log returns, similarly bounded.
+QuantPulse analyses `NIFTYBEES.NS` with five deterministic market-behaviour
+factors and generates `BUY`, `SELL`, or `STAY OUT`. It combines market-data
+validation, fixed rule-based scoring, long-only risk management, historical
+backtesting, benchmark comparison, paper trading, diagnostic research insights,
+and optional AI explanations.
 
-Fixed weights are `0.30, 0.25, 0.15, 0.15, 0.15`. A zero-valued regime closes
-the entry gate. Scores above the buy threshold produce `BUY`, below the sell
-threshold produce `SELL`, and the middle band produces `STAY OUT`.
+The project deliberately preserves negative evidence. In the verified current
+report, the strategy loses 15.14% while NIFTYBEES buy-and-hold gains 168.09%.
+The application explains that result instead of presenting it as a success.
 
-## Setup
+## 1. What This Project Does
 
-Python 3.11+ is recommended.
+- Downloads adjusted daily NSE ETF and benchmark data through `yfinance`.
+- Validates and caches OHLCV data.
+- Calculates five causal factors without future observations.
+- Combines fixed weights into a composite signal.
+- Simulates close-`t` signals filled at open `t+1`.
+- Applies slippage, commission/STT, sizing, stops, targets, and loss controls.
+- Compares strategy outcomes with same-window NIFTYBEES and NIFTY 50.
+- Runs factor ablation and transaction-cost sensitivity.
+- Maintains a separate paper-trading ledger.
+- Displays deterministic explanations, research findings, and optional Groq
+  interpretations in a six-page Streamlit interface.
 
-```bash
+## 2. How the Idea Evolved
+
+### 2.1 Starting point: CANSLIM
+
+The initial idea was inspired by CANSLIM principles:
+
+- strong market direction;
+- leading assets;
+- momentum;
+- institutional participation;
+- relative strength;
+- avoiding weak market conditions.
+
+CANSLIM provided a useful decision framework, but a literal implementation was
+not suitable for the selected product.
+
+### 2.2 Product constraint changed the design
+
+The selected instrument became `NIFTYBEES.NS`, a NIFTY 50 ETF.
+
+An ETF has no single company's quarterly earnings, new-product criterion,
+management team, or institutional ownership profile. Treating those fields as
+if the ETF were one company would be misleading.
+
+### 2.3 Translating principles into observable factors
+
+| CANSLIM-inspired principle | Implemented interpretation |
+|---|---|
+| Current earnings / market strength | Trend Persistence |
+| General market direction | Market Regime |
+| Risk during weak markets | Inverse Volatility |
+| Institutional sponsorship / demand | Volume Accumulation |
+| Unusual market behaviour | Overnight-to-Intraday Drift |
+| Leadership and timing | Composite score and entry gating |
+
+This is **not** a literal CANSLIM or fundamental-analysis implementation. It is
+a rule-based interpretation of selected market-related principles using data
+that is observable for an ETF.
+
+### 2.4 Why five factors?
+
+The hackathon required five factors, an explainable decision, risk limits, and a
+backtest. The factors cover five different dimensions:
+
+1. Direction
+2. Market environment
+3. Risk state
+4. Market participation
+5. Trading-session behaviour
+
+Overnight-to-Intraday Drift is the unusual additional factor.
+
+### 2.5 Why fundamental analysis was not retained
+
+- Fundamental data was not reliably aligned with an ETF.
+- Daily trading signals and quarterly financial data operate at different
+  frequencies.
+- Data availability and corporate-action adjustment would add complexity.
+- Incorrect timestamps could introduce look-ahead bias.
+- The initial 24-hour constraint favored a small reproducible system.
+- An incomplete fundamental/technical hybrid would be less testable than a
+  focused market-data model.
+
+### 2.6 Why risk and backtesting became central
+
+The project evolved from a signal generator into a research platform by adding:
+
+- next-day-open execution;
+- costs and slippage;
+- risk-based position sizing;
+- stops, targets, and loss limits;
+- chronological evaluation;
+- benchmark and ablation analysis;
+- paper-trading monitoring;
+- source-data and health checks.
+
+A BUY label alone is not evidence of a good strategy.
+
+### 2.7 What the results changed
+
+The initial report exposed a temporary 10× Yahoo Finance discontinuity on
+2019-12-19 through 2019-12-20. That issue and a permanent breaker explained the
+original five-trade failure.
+
+The documented processed-data correction removed that source anomaly, but it
+did not make the strategy profitable. The corrected replay still underperforms
+buy-and-hold, so the project objective became:
+
+> explain decisions, preserve failures, and diagnose why a strategy does not
+> work—not hide negative results.
+
+### 2.8 Final philosophy
+
+> The project began with CANSLIM's idea of combining market leadership, trend,
+> participation, and risk awareness. Because the final product is an ETF and
+> fundamental data was not available in a reliable daily form, those principles
+> were translated into five observable market-data factors. The resulting
+> system is not a CANSLIM implementation and does not claim fundamental alpha.
+> It is an explainable quantitative research platform designed to test,
+> diagnose, and paper-monitor a rule-based strategy.
+
+```text
+CANSLIM-inspired principles
+↓
+ETF-compatible market-data interpretation
+↓
+Five deterministic factors
+↓
+Risk-aware backtesting
+↓
+Failure and data-quality diagnosis
+↓
+Paper trading and monitoring
+↓
+Explainable research and learning platform
+```
+
+## 3. System Architecture
+
+```mermaid
+flowchart TD
+    A[Yahoo Finance via yfinance] --> B[src/data_loader.py]
+    C[Raw or processed CSV / Parquet cache] --> B
+    B --> D[Validation and explicit adjustments]
+    D --> E[src/factors.py]
+    E --> F[src/decision_engine.py]
+    F --> G[src/risk_manager.py]
+    G --> H[src/backtester.py]
+    H --> I[outputs: metrics, trades, equity, ablation]
+    D --> J[src/monitoring.py]
+    E --> J
+    F --> J
+    J --> K[src/paper_trading.py]
+    J --> L[src/system_health.py]
+    I --> M[src/research_insights.py]
+    K --> M
+    M --> N[Streamlit presentation layer]
+    I --> N
+    L --> N
+    I --> O[src/ai_evaluator.py]
+    L --> O
+    K --> O
+    O --> N
+```
+
+Important boundaries:
+
+- `outputs/` contains reproducible historical reports.
+- `outputs/baseline_raw/` preserves the original failing backtest.
+- `outputs/paper/` is runtime paper state and is not permanent on Streamlit
+  Cloud.
+- `src/research_insights.py` performs deterministic diagnostics.
+- `src/ai_evaluator.py` is read-only and optional.
+
+## 4. The Five Factors
+
+The weights sum to one: `0.30 + 0.25 + 0.15 + 0.15 + 0.15`.
+
+### 4.1 Trend Persistence — 30%
+
+Let `C_t` be adjusted close.
+
+```text
+short momentum = C_(t-5) / C_(t-68) - 1
+long momentum  = C_(t-5) / C_(t-131) - 1
+momentum       = 0.60 × short + 0.40 × long
+```
+
+The momentum value is ranked as a percentile inside a rolling 252-session
+history.
+
+- Higher score: momentum is higher relative to its recent historical values.
+- Lower score: momentum is lower relative to recent history.
+- Limitation: a percentile is not a probability of profit and can peak before a
+  reversal.
+
+### 4.2 Market Regime — 25%
+
+Two binary checks are calculated:
+
+```text
+trend condition = NIFTY 50 close > SMA_100
+volatility condition = 20-day realized volatility <= rolling 75th percentile
+regime = (trend condition + volatility condition) / 2
+```
+
+Possible scores are `0`, `0.5`, and `1`.
+
+- `0`: neither condition is favorable and the entry gate closes.
+- `0.5`: one condition is favorable.
+- `1`: both are favorable.
+
+The factor is discrete, not probabilistic.
+
+### 4.3 Inverse Volatility — 15%
+
+```text
+volatility = standard deviation of 20 daily returns × sqrt(252)
+score      = 1 - rolling 252-session percentile rank(volatility)
+```
+
+A higher score means recent volatility is lower relative to history. It does
+not predict direction; a quiet period can precede either a trend or a break.
+
+### 4.4 Volume-Confirmed Accumulation — 15%
+
+```text
+accumulation = ln((20-day up-volume sum + 1)
+                  / (20-day down-volume sum + 1))
+```
+
+The raw value is mapped using rolling 5th and 95th percentile bounds over 252
+sessions and clipped to `[0, 1]`.
+
+A higher score means stronger recent up-day volume relative to down-day volume.
+ETF volume can include market-making and flow activity, so it does not guarantee
+price appreciation.
+
+### 4.5 Overnight-to-Intraday Drift — 15%
+
+```text
+overnight = ln(Open / previous Close)
+intraday  = ln(Close / Open)
+drift     = rolling 20-day sum(overnight - intraday)
+```
+
+The raw drift is mapped with the same rolling 5th/95th-percentile method and
+clipped to `[0, 1]`.
+
+A higher score means overnight return has been stronger relative to intraday
+return. Daily OHLC data cannot explain the exact intraday cause.
+
+## 5. Decision Engine
+
+The weighted composite is:
+
+```text
+score = 0.30 × trend
+      + 0.25 × regime
+      + 0.15 × inverse volatility
+      + 0.15 × volume
+      + 0.15 × overnight drift
+```
+
+Rules:
+
+- `BUY`: composite score at or above `0.58`, provided the regime gate is open.
+- `SELL`: composite score at or below `0.42`.
+- `STAY OUT`: score is between thresholds, regime is zero, or required factor
+  history is unavailable.
+
+The score is a normalized rule input. It is **not a probability of profit**.
+
+## 6. Execution and Risk
+
+- Long-only
+- Signal at close `t`
+- Simulated fill at open `t+1`
+- Commission: 10 bps
+- STT: 0.1 bps
+- Slippage: 5 bps
+- Maximum risk per trade: 1% of equity
+- Stop loss: 4%
+- Profit target: 8%
+- Maximum drawdown breaker: 15% with a 21-session cooldown
+- Overall loss stop: 15% of initial capital
+
+Position size is the minimum quantity allowed by cash, maximum allocation, and
+the configured risk budget. When a daily bar could hit both stop and target, the
+backtest assumes the conservative stop-first outcome.
+
+## 7. Verified Historical Results
+
+These are read from the current generated report:
+
+| Metric | Strategy | NIFTYBEES buy-and-hold | NIFTY 50 buy-and-hold |
+|---|---:|---:|---:|
+| Total return | -15.14% | 168.09% | 141.73% |
+| CAGR | -1.81% | 11.61% | 10.33% |
+| Sharpe | -0.25 | 0.82 | 0.68 |
+| Maximum drawdown | 38.60% | 36.34% | 38.44% |
+| Completed trades | 148 | — | — |
+| Win rate | 29.05% | — | — |
+| Profit factor | 0.88 | — | — |
+| Time in market | 36.38% | 100% | 100% |
+
+The corrected strategy still underperforms both buy-and-hold benchmarks.
+
+Additional measured diagnostics:
+
+- total trade costs: approximately ₹7,960;
+- NIFTYBEES return while the strategy held no position: 71.10%;
+- 30.41% of completed entries had a negative 20-session market outcome;
+- 19 losing trades occurred while NIFTYBEES rose over the entry-to-exit window;
+- stop-loss exits produced the largest aggregate loss;
+- all validation ablation scenarios remained negative;
+- validation cost sensitivity remained negative at 5, 10, 20, and 50 bps
+  round-trip cost assumptions.
+
+These findings are diagnostic evidence, not proof that a particular parameter
+change will improve future performance.
+
+## 8. Learning from Mistakes
+
+The Backtest Lab separates:
+
+1. **Measured observation** — what the existing replay reports.
+2. **Evidence** — the trades, metrics, regime, or ablation supporting it.
+3. **Possible explanation** — an explicitly labelled hypothesis.
+4. **Suggested investigation** — a controlled experiment.
+5. **Validation rule** — how to test it without look-ahead or leakage.
+
+The application does not automatically learn or modify strategy parameters.
+Possible future experiments include factor removal, gate-only comparisons,
+unchanged-entry exit alternatives, cost attribution, and walk-forward
+validation.
+
+Any strategy change must be selected on development data and tested on a locked
+unseen period.
+
+## 9. Dashboard Guide
+
+### Overview
+
+Shows the latest completed date, signal, composite score, paper account, data
+freshness, system health, recent market chart, and benchmark summary. A BUY here
+is a rule output—not evidence of future profit.
+
+### Factor Intelligence
+
+Shows formula-derived factor meanings, current scores, weights, composite
+contributions, observed factor association, correlations, and ablation.
+
+### Backtest Lab
+
+Explains historical strategy performance, benchmark opportunity cost, costs,
+exit attribution, regime attribution, and Learning from Mistakes.
+
+### Paper Trading
+
+Records new close-time decisions and simulates their next-open fills. It displays
+cash, open positions, realised/unrealised P&L, outcomes, and decisions. It never
+places real orders.
+
+### Risk Monitor
+
+Runs deterministic checks for data freshness, OHLC integrity, factors,
+decision labels, paper-ledger integrity, and risk-limit state.
+
+### AI Evaluator
+
+Starts with a deterministic research brief. Optional Groq chat explains that
+measured context but cannot alter data, rules, risk controls, or execution.
+
+## 10. Technology Stack
+
+- **Language:** Python 3.11+
+- **Data processing:** pandas, NumPy
+- **Market data:** yfinance / Yahoo Finance
+- **Caching:** CSV, Parquet, pyarrow
+- **Configuration:** YAML
+- **Visualization:** Matplotlib and Plotly
+- **Application:** Streamlit
+- **Optional AI:** Groq through its HTTP API
+- **Testing:** Python `unittest`
+- **Storage:** repository CSV/JSON/Parquet files and ephemeral paper state
+
+## 11. Installation
+
+### Windows PowerShell with `uv`
+
+```powershell
+git clone https://github.com/sutharimanikanta/QuantPulse.git
+cd QuantPulse
+uv venv --python 3.11
+.\.venv\Scripts\Activate.ps1
+uv pip install -r requirements.txt
+copy .env.example .env
+python -m streamlit run scripts\streamlit_app.py
+```
+
+Open `http://localhost:8501`.
+
+If `uv` is not installed:
+
+```powershell
 python -m venv .venv
-.venv\Scripts\activate
+.\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 ```
 
-Edit [config/strategy.yaml](config/strategy.yaml) to change symbols, thresholds,
-costs, risk limits, or chronological split proportions.
-
-## Run
+### macOS/Linux
 
 ```bash
-python scripts/run_backtest.py --split train
-python scripts/run_backtest.py --split val
-python scripts/run_backtest.py --split test
-python scripts/run_backtest.py --split full --offline
-python scripts/run_ablation.py --offline
-python scripts/run_cost_sensitivity.py
-streamlit run scripts/streamlit_app.py
-python scripts/refresh_paper.py --offline
+git clone https://github.com/sutharimanikanta/QuantPulse.git
+cd QuantPulse
+uv venv --python 3.11
+source .venv/bin/activate
+uv pip install -r requirements.txt
+cp .env.example .env
+python -m streamlit run scripts/streamlit_app.py
 ```
 
-The Streamlit research terminal is offline-first and opens at
-`http://localhost:8501`. It contains Overview, Factor Intelligence, Backtest Lab,
-Paper Trading, Risk Monitor, and AI Evaluator sections.
+### Optional local Groq configuration
 
-Omit `--offline` for a `yfinance` download with exponential retry. Successful
-downloads are cached in `data/raw` and `data/processed`. If the network fails,
-the loader transparently reads processed Parquet first and CSV second. Offline
-mode never attempts a network call. Populate
-`data/processed/NIFTYBEES_NS.csv` and `data/processed/NSEI.csv` (or their
-Parquet equivalents) for a portable offline demonstration.
+Edit `.env`:
 
-## Execution and risk
+```env
+GROQ_API_KEY=
+GROQ_MODEL=llama-3.3-70b-versatile
+GROQ_DISABLED=false
+```
 
-Signals use the close at `t` and fill at the next session's open (`t+1`).
-Slippage, commission, and STT basis points apply to every buy and sell. Position
-size is the minimum permitted by cash, maximum allocation, and the configured
-loss budget. Fixed stop-loss/profit-target levels are checked at the next
-session. The per-episode drawdown breaker stops new exposure and schedules an
-exit for a 21-session cooling period, while a 15% overall capital loss stop is
-permanent. The engine is strictly long-only. Open positions are marked to market at a split
-boundary and are not force-filled at the final close; all recorded completed
-trades therefore retain the next-open execution convention.
+Keep real values only in local `.env` or the hosting platform's secret store.
 
-Chronological splits are formed after factors are computed on the full history,
-allowing validation and test rows to retain the lookback they need without
-random shuffling or future feature values. Rules are intended to be selected
-using train/validation only; the test split should remain locked.
-
-## Outputs
-
-- `outputs/metrics.json`
-- `outputs/trades.csv`
-- `outputs/equity_curve.csv`
-- `outputs/charts/equity_curve.png`
-- `outputs/charts/drawdown.png`
-- `outputs/charts/monthly_returns.png`
-- `outputs/ablation.csv` and `outputs/ablation.json`
-- `outputs/scorecard.json`
-- `outputs/cost_sensitivity.json`
-- `outputs/baseline_raw/` — original, unmodified failing baseline
-- `Dumroo_One_Page_Design.pdf`
-
-Paper-monitoring state is intentionally separate:
-
-- `outputs/paper/decision_history.jsonl`
-- `outputs/paper/portfolio_state.json`
-- `outputs/paper/paper_trades.csv`
-- `outputs/paper/paper_equity.csv`
-- `outputs/paper/decision_outcomes.csv`
-
-It never reads from or writes to `outputs/baseline_raw`.
-
-The original baseline is deliberately preserved. The current processed replay
-applies one documented, idempotent 10× correction to the temporary 19–20 Dec
-2019 Yahoo Finance NIFTYBEES price discontinuity; raw data is not overwritten.
-Even after correction, the strategy remains weaker than buy-and-hold and the
-submission reports that limitation honestly.
-
-Metrics include total return, CAGR, periodic profit and target attainment,
-win rate, maximum drawdown, recovery duration, Sharpe/Sortino, profit factor,
-volatility, time in market, and same-window benchmark comparison.
-
-## Tests and submission artifacts
+### Tests and reports
 
 ```bash
 python -m unittest discover -s tests -v
-python scripts/generate_submission_pdf.py
+python scripts/run_backtest.py --split full --offline
+python scripts/run_ablation.py --offline
+python scripts/run_cost_sensitivity.py
+python scripts/refresh_paper.py --offline
 ```
 
-The required one-page design/limits/AI-log document is generated as
-`Dumroo_One_Page_Design.pdf`. Reproducibility details and the AI log are under
-`docs/`.
+## 12. Streamlit Community Cloud
 
-## Architecture
+1. Push the repository to GitHub.
+2. Open [Streamlit Community Cloud](https://streamlit.io/cloud).
+3. Choose **Create app** and connect the GitHub repository.
+4. Select branch `main`.
+5. Set the entry point to:
 
-The research platform remains a small Python monolith:
-
-- `src/data_loader.py`: Yahoo Finance/yfinance download and cache fallback
-- `src/factors.py`: five causal factor calculations
-- `src/decision_engine.py`: unchanged BUY / SELL / STAY OUT rules
-- `src/risk_manager.py`: sizing, fill costs, stops, and risk limits
-- `src/backtester.py`: historical-only chronological simulation
-- `src/monitoring.py`: latest completed daily snapshot and deduplicated decisions
-- `src/paper_trading.py`: separate paper-trading state and next-session fills
-- `src/system_health.py`: deterministic HEALTHY/WARNING/ERROR checks
-- `src/ai_evaluator.py`: read-only grounded Groq evaluation with fallback
-- `scripts/streamlit_app.py`: UI only; it reuses the modules above
-
-## Daily refresh and paper workflow
-
-1. Use **Refresh completed daily data** in the dashboard or run:
-   `python scripts/refresh_paper.py`.
-2. The provider is Yahoo Finance through `yfinance`. Only completed daily candles
-   are used; the latest row is never described as an intraday price.
-3. If Yahoo is unavailable, cached Parquet/CSV data is shown with a stale label.
-4. The latest factors and decision are recalculated with the existing engine.
-5. Each instrument/session gets one decision ID. Repeated refreshes are ignored.
-6. A signal generated at close `t` remains pending until session `t+1`, where it
-   is simulated at the next open with existing costs/slippage.
-7. Stop, target, and risk checks update the separate ledger. Historical output
-   files are not modified.
-
-## AI evaluator
-
-Set a server-side environment variable only:
-
-```powershell
-$env:GROQ_API_KEY="<your-key>"
-$env:GROQ_MODEL="llama-3.3-70b-versatile"  # optional
+```text
+scripts/streamlit_app.py
 ```
 
-The key is never included in frontend code, application context, logs, or
-exports. If `GROQ_API_KEY` is absent or the request fails, the UI reports the
-failure and uses deterministic measured health/metrics. The evaluator cannot
-modify rules, data, risk controls, or execution state.
+6. Open the app's **Settings → Secrets** and optionally add:
 
-Suggested questions:
+```toml
+GROQ_API_KEY = "your-new-key"
+GROQ_MODEL = "llama-3.3-70b-versatile"
+GROQ_DISABLED = "false"
+```
 
-- “Is the application functioning correctly?”
-- “Why was the latest BUY/SELL/STAY OUT generated?”
-- “Which factor is weakest in the ablation report?”
-- “What should we investigate next?”
+7. Deploy the app.
+8. Verify:
+   - all six pages render;
+   - the Overview shows cache/source freshness;
+   - Backtest Lab shows the negative benchmark gap;
+   - Paper Trading clearly labels ephemeral storage;
+   - the deterministic AI brief works without Groq.
+9. Copy the generated Streamlit URL.
+10. Replace this placeholder:
 
-## Demo
+```md
+[Open Live Demo](ADD_STREAMLIT_CLOUD_URL_HERE)
+```
 
-1. Start `streamlit run scripts/streamlit_app.py`.
-2. Open `http://localhost:8501`.
-3. Show Overview: freshness, current decision, P&L, and health.
-4. Open Factor Intelligence: scores, contributions, correlations, and ablation.
-5. Open Backtest Lab: strategy/benchmark, drawdown, trades, and cost sensitivity.
-6. Open Paper Trading and record/advance the ledger.
-7. Open Risk Monitor, then ask the AI Evaluator for a health assessment.
+The repository includes `.streamlit/config.toml` and
+`.streamlit/secrets.toml.example`.
 
-For a complete beginner walkthrough, including startup commands and an
-explanation of every dashboard section, see
-`application_user_guide.md`.
+### Cloud persistence limitation
 
-A shareable WebM and its Playwright script are produced for submission. A local
-URL is suitable for an on-machine live demo; a public deployment is needed only
-if the portal requires a URL accessible from another network.
+Streamlit Community Cloud does not guarantee that local files survive a restart,
+redeploy, sleep/wake cycle, or infrastructure replacement. Therefore:
 
-## Interpretation caveat
+- checked-in historical reports are reproducible examples;
+- new paper decisions and trades are session/instance-local on Cloud;
+- a Cloud restart can reset the paper ledger.
 
-These rules describe historical research rather than a promise of future
-returns. Costs and fills are simplified; pre-production use should add exchange
-holidays, corporate-action verification, and execution-quality analysis.
+Do not treat the Cloud paper ledger as durable account history. Persistent
+multi-user storage would require an external database or object store and is
+intentionally outside this dependency-light project.
 
+## 13. Repository Contents
+
+```text
+.
+├── .streamlit/
+├── config/
+├── data/
+├── docs/
+├── outputs/
+│   └── baseline_raw/
+├── scripts/
+├── src/
+├── tests/
+├── application_user_guide.md
+├── README.md
+└── requirements.txt
+```
+
+Files that must remain private:
+
+- `.env`
+- `.streamlit/secrets.toml`
+- any real Groq key
+- credentials from a future deployment or broker integration
+
+They are ignored and are not required to run deterministic research pages.
+
+## 14. Limitations and Responsible Use
+
+- Historical performance does not guarantee future performance.
+- The verified strategy underperforms its benchmark in the tested period.
+- Daily OHLC cannot prove exact intrabar stop/target ordering.
+- Yahoo Finance may contain missing, adjusted, or discontinuous observations.
+- The known 2019 adjustment is documented; raw data is preserved.
+- Paper fills are not real order fills and omit broker/order-book realities.
+- Cloud paper state is ephemeral.
+- AI output can be wrong and remains subordinate to measured evidence.
+- There is no broker integration and no real order placement.
+- The application is not financial advice.
+
+## 15. Realistic Future Research
+
+- Walk-forward and alternative chronological evaluation.
+- Statistical significance and bootstrap checks.
+- More robust corporate-action validation.
+- Explicit MAE/MFE and path-dependent exit analysis.
+- Improved transaction-cost and spread models.
+- Alternative ETF and benchmark studies.
+- Durable external storage for paper decisions.
+- Independent model review before considering any parameter change.
+
+See [application_user_guide.md](application_user_guide.md) for a practical
+beginner walkthrough.

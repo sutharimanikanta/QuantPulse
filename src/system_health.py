@@ -45,13 +45,16 @@ def evaluate_health(
     latest_date = snapshot.latest_date.date()
     age_days = max(0, (now - latest_date).days)
     stale_limit = int(config.get("monitoring", {}).get("freshness_days", 3))
+    error_limit = int(
+        config.get("monitoring", {}).get("stale_error_days", 10)
+    )
     if snapshot.source.startswith("cached") or snapshot.source == "offline_cache":
-        status = "WARNING" if age_days <= stale_limit else "ERROR"
+        status = "WARNING" if age_days <= error_limit else "ERROR"
         explanation = (
             f"Provider refresh is unavailable; cached data from {latest_date} is displayed."
         )
     elif bool(getattr(snapshot, "stale", False)) or age_days > stale_limit:
-        status = "ERROR" if age_days > stale_limit * 2 else "WARNING"
+        status = "ERROR" if age_days > error_limit else "WARNING"
         explanation = f"Latest completed candle is {age_days} calendar days old."
     else:
         status = "HEALTHY"

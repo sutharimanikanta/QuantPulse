@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+import urllib.error
+import os
+from unittest.mock import patch
 from pathlib import Path
 
 from src.ai_evaluator import build_ai_context, evaluate_question
@@ -53,6 +56,24 @@ class AIEvaluatorTests(unittest.TestCase):
         self.assertIn("-15.00%", result["answer"])
         self.assertIn("168.00%", result["answer"])
 
+    def test_explicit_disable_prevents_environment_key_use(self) -> None:
+        with patch.dict(
+            os.environ,
+            {"GROQ_DISABLED": "1", "GROQ_API_KEY": "must-not-be-used"},
+            clear=True,
+        ):
+            result = evaluate_question("Assess health", self.context)
+        self.assertFalse(result["ai_available"])
+        self.assertIn("Groq is explicitly disabled", result["answer"])
+
+    def test_buy_question_returns_measured_checklist(self) -> None:
+        result = evaluate_question(
+            "What should I check before a BUY signal?", self.context, api_key=""
+        )
+        self.assertIn("data freshness and OHLC validation", result["answer"])
+        self.assertIn("paper research", result["answer"])
+        self.assertIn("not a purchase recommendation", result["answer"])
+
     def test_api_failure_uses_fallback(self) -> None:
         def fail(url, payload, headers):
             self.assertNotIn("api_key", payload)
@@ -63,6 +84,18 @@ class AIEvaluatorTests(unittest.TestCase):
         )
         self.assertFalse(result["ai_available"])
         self.assertIn("Groq evaluation failed", result["answer"])
+
+    def test_http_403_gives_safe_key_guidance(self) -> None:
+        def forbidden(url, payload, headers):
+            raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+
+        result = evaluate_question(
+            "Assess health", self.context, api_key="secret-value", post=forbidden
+        )
+        self.assertFalse(result["ai_available"])
+        self.assertEqual(result["http_status"], 403)
+        self.assertIn("rotate GROQ_API_KEY", result["answer"])
+        self.assertNotIn("secret-value", result["answer"])
 
     def test_success_response_is_read_only_contextual(self) -> None:
         captured = {}

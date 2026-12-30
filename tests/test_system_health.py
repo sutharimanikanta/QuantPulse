@@ -87,6 +87,16 @@ class SystemHealthTests(unittest.TestCase):
         )
         self.assertEqual(result["overall"], "WARNING")
 
+    def test_very_old_cache_is_error(self) -> None:
+        self.snapshot.source = "offline_cache"
+        self.snapshot.stale = True
+        result = evaluate_health(
+            self.snapshot,
+            self.config,
+            as_of=datetime(2026, 1, 20, tzinfo=timezone.utc),
+        )
+        self.assertEqual(result["overall"], "ERROR")
+
     def test_invalid_ohlc_is_error(self) -> None:
         self.snapshot.market.iloc[-1, self.snapshot.market.columns.get_loc("High")] = 1.0
         result = evaluate_health(

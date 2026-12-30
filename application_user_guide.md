@@ -17,7 +17,7 @@ It does not connect to a broker, place orders, or use intraday prices.
 Open PowerShell in the project folder:
 
 ```powershell
-cd D:\Download1\dumroohack
+cd C:\path\to\QuantPulse
 ```
 
 Create and activate a virtual environment if this is the first run:
@@ -26,6 +26,14 @@ Create and activate a virtual environment if this is the first run:
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+```
+
+With `uv`, use:
+
+```powershell
+uv venv --python 3.11
+.\.venv\Scripts\Activate.ps1
+uv pip install -r requirements.txt
 ```
 
 Run the dashboard:
@@ -44,7 +52,18 @@ Stop the application with `Ctrl+C` in the PowerShell window.
 
 ## 3. Optional Groq AI Evaluator Setup
 
-Set the API key in the same PowerShell window before starting Streamlit:
+Create a local `.env` file in the project root:
+
+```env
+GROQ_API_KEY=your_new_groq_api_key
+GROQ_MODEL=llama-3.3-70b-versatile
+GROQ_DISABLED=false
+```
+
+The Streamlit application loads `GROQ_API_KEY` and `GROQ_MODEL` from this file
+automatically. Values already set in PowerShell take precedence.
+
+Alternatively, set the values in the current PowerShell session:
 
 ```powershell
 $env:GROQ_API_KEY="<your-groq-api-key>"
@@ -58,6 +77,13 @@ and replace it.
 
 If no key is configured, deterministic system monitoring still works and the AI
 panel explains that Groq is unavailable.
+
+Set `GROQ_DISABLED=1` to force the deterministic evaluator without deleting a
+local `.env` file.
+
+An HTTP 401/403 means Groq rejected the key/account. Create or rotate a key and
+confirm that the account has API access. The application continues with measured
+deterministic results rather than fabricating an AI response.
 
 ## 4. Recommended First-Run Tour
 

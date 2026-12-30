@@ -1,7 +1,10 @@
 .env
+.env.*
+!.env.example
 .venv/
 venv/
 __pycache__/
 *.pyc
-.streamlit/
+.streamlit/secrets.toml
+outputs/paper/
 *.log

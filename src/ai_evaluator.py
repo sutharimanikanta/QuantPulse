@@ -162,6 +162,54 @@ def deterministic_summary(context: dict[str, Any]) -> str:
     return " ".join(part for part in parts if part)
 
 
+def deterministic_question_answer(
+    question: str,
+    context: dict[str, Any],
+    summary: str,
+) -> str:
+    """Answer common evaluator questions without adding unmeasured claims."""
+    lowered = question.lower()
+    if "buy" in lowered or "before" in lowered:
+        decision = context.get("latest_decision", {})
+        factors = context.get("factor_scores", {})
+        health = context.get("system_health", {})
+        scorecard = context.get("historical_scorecard", {})
+        ranking = sorted(
+            factors.items(),
+            key=lambda item: float(item[1]) if item[1] is not None else -1.0,
+            reverse=True,
+        )
+        leading = ", ".join(
+            f"{name}={value:.3f}" for name, value in ranking[:2]
+        ) if ranking else "not available"
+        strategy_return = scorecard.get("strategy", {}).get("total_return")
+        benchmark_return = scorecard.get("niftybees_buy_hold", {}).get(
+            "total_return"
+        )
+        checks = [
+            item for item in health.get("checks", []) if item.get("status") != "HEALTHY"
+        ]
+        warnings = "; ".join(
+            str(item.get("explanation", item.get("name"))) for item in checks
+        ) or "none"
+        evidence = "not available"
+        if strategy_return is not None and benchmark_return is not None:
+            evidence = (
+                f"strategy {strategy_return:.2%} versus NIFTYBEES "
+                f"{benchmark_return:.2%}"
+            )
+        return (
+            f"Before acting on the latest {decision.get('action', 'UNKNOWN')} signal, "
+            f"check: (1) data freshness and OHLC validation; (2) the composite score "
+            f"{decision.get('score', 'unknown')}; (3) the strongest current factors, "
+            f"{leading}; (4) non-healthy checks: {warnings}; (5) historical evidence: "
+            f"{evidence}; and (6) position exposure, stop loss, and transaction costs. "
+            "Treat this as paper research, not a purchase recommendation. "
+            + summary
+        )
+    return summary
+
+
 def evaluate_question(
     question: str,
     context: dict[str, Any],
@@ -172,7 +220,12 @@ def evaluate_question(
     | None = None,
 ) -> dict[str, Any]:
     """Use Groq when configured; otherwise return measured deterministic context."""
-    key = api_key or os.getenv("GROQ_API_KEY")
+    explicitly_disabled = os.getenv("GROQ_DISABLED", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+    key = None if explicitly_disabled else api_key or os.getenv("GROQ_API_KEY")
     context = dict(context)
     context["scope"] = {
         "historical_backtest_is_separate_from_paper_trading": True,
@@ -181,13 +234,19 @@ def evaluate_question(
     }
     summary = deterministic_summary(context)
     if not key:
+        answer = deterministic_question_answer(question, context, summary)
         return {
             "mode": "deterministic_fallback",
             "ai_available": False,
             "answer": (
-                "Groq is not configured. No AI interpretation was generated. "
+                (
+                    "Groq is explicitly disabled."
+                    if explicitly_disabled
+                    else "Groq is not configured."
+                )
+                + " No AI interpretation was generated. "
                 "Deterministic measured findings: "
-                + summary
+                + answer
             ),
         }
 
@@ -234,24 +293,51 @@ def evaluate_question(
             "answer": text,
             "model": payload["model"],
         }
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            guidance = (
+                "Groq rejected API access. Verify or rotate GROQ_API_KEY and "
+                "confirm that the Groq account has API access."
+            )
+        elif exc.code == 429:
+            guidance = "Groq rate limit was reached; retry after the account limit resets."
+        elif exc.code == 400:
+            guidance = (
+                "Groq rejected the request. Verify GROQ_MODEL is available to the account."
+            )
+        else:
+            guidance = f"Groq returned HTTP {exc.code}."
+        answer = deterministic_question_answer(question, context, summary)
+        return {
+            "mode": "deterministic_fallback",
+            "ai_available": False,
+            "http_status": exc.code,
+            "answer": (
+                f"{guidance} No AI result was used. "
+                "Deterministic measured findings: "
+                + answer
+            ),
+        }
     except (urllib.error.URLError, TimeoutError, KeyError, TypeError, json.JSONDecodeError) as exc:
+        answer = deterministic_question_answer(question, context, summary)
         return {
             "mode": "deterministic_fallback",
             "ai_available": False,
             "answer": (
                 f"Groq evaluation failed ({type(exc).__name__}); no AI result was "
                 "used. Deterministic measured findings: "
-                + summary
+                + answer
             ),
         }
     except Exception as exc:
+        answer = deterministic_question_answer(question, context, summary)
         return {
             "mode": "deterministic_fallback",
             "ai_available": False,
             "answer": (
                 f"Groq evaluation failed ({type(exc).__name__}); no AI result was "
                 "used. Deterministic measured findings: "
-                + summary
+                + answer
             ),
         }
 
