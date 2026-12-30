@@ -15,6 +15,14 @@ LOGGER = logging.getLogger(__name__)
 OHLCV_COLUMNS = ["Open", "High", "Low", "Close", "Volume"]
 
 
+def _parquet_available() -> bool:
+    try:
+        import pyarrow  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
 def normalize_ohlcv(frame: pd.DataFrame) -> pd.DataFrame:
     """Return a clean, timezone-naive daily OHLCV frame."""
     if frame.empty:
@@ -117,6 +125,9 @@ def _write_cache(
     if not raw_csv.exists():
         raw_frame.to_csv(raw_csv, index=True)
     processed_frame.to_csv(processed_dir / f"{name}.csv", index=True)
+    if not _parquet_available():
+        LOGGER.info("Parquet support unavailable; CSV cache is the active format.")
+        return
     for cache_path, frame in (
         (raw_dir / f"{name}.parquet", raw_frame),
         (processed_dir / f"{name}.parquet", processed_frame),
@@ -132,11 +143,16 @@ def _write_cache(
 def _read_cached(symbol: str, data_dir: Path) -> pd.DataFrame:
     name = _safe_symbol(symbol)
     candidates = [
-        (data_dir / "processed" / f"{name}.parquet", "parquet"),
         (data_dir / "processed" / f"{name}.csv", "csv"),
-        (data_dir / "raw" / f"{name}.parquet", "parquet"),
         (data_dir / "raw" / f"{name}.csv", "csv"),
     ]
+    if _parquet_available():
+        candidates = [
+            (data_dir / "processed" / f"{name}.parquet", "parquet"),
+            (data_dir / "processed" / f"{name}.csv", "csv"),
+            (data_dir / "raw" / f"{name}.parquet", "parquet"),
+            (data_dir / "raw" / f"{name}.csv", "csv"),
+        ]
     for cache_path, file_type in candidates:
         if not cache_path.exists():
             continue

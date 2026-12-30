@@ -388,7 +388,7 @@ measured context but cannot alter data, rules, risk controls, or execution.
 - **Language:** Python 3.11+
 - **Data processing:** pandas, NumPy
 - **Market data:** yfinance / Yahoo Finance
-- **Caching:** CSV, Parquet, pyarrow
+- **Caching:** CSV first; optional Parquet when `pyarrow` is installed separately
 - **Configuration:** YAML
 - **Visualization:** Matplotlib and Plotly
 - **Application:** Streamlit
@@ -411,6 +411,16 @@ python -m streamlit run scripts\streamlit_app.py
 ```
 
 Open `http://localhost:8501`.
+
+`pyarrow` is not a direct application requirement. The deployment requirements
+intentionally install no standalone Parquet build dependency; Streamlit may
+install a compatible `pyarrow` wheel as one of its own dependencies, while the
+application cache remains functional with CSV alone. Local users who want
+Parquet acceleration can install a Python-compatible wheel explicitly:
+
+```bash
+python -m pip install "pyarrow>=15,<20"
+```
 
 If `uv` is not installed:
 
