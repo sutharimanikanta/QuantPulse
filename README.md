@@ -1,6 +1,6 @@
 # QuantPulse — Explainable Five-Factor Trading Research Platform
 
-[Open Live Demo](ADD_STREAMLIT_CLOUD_URL_HERE)
+[Open Live Demo](https://quantpulse-ua2ypbhndfb2rffcxry2j2.streamlit.app/)
 
 > **Research and paper-trading software only. Not financial advice, a broker
 > integration, or a profitable-trading guarantee.**
