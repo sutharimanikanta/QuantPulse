@@ -567,3 +567,125 @@ They are ignored and are not required to run deterministic research pages.
 
 See [application_user_guide.md](application_user_guide.md) for a practical
 beginner walkthrough.
+
+## Technical Project Knowledge
+
+### Q1. Architecture & Workflow
+
+The primary Streamlit entry point is `scripts/streamlit_app.py`. The
+application loads validated market data, computes five causal factors, applies
+a fixed decision engine, and routes results to overview, factor, backtest,
+paper-trading, risk and AI evaluation pages.
+
+The core data flow starts in `src/data_loader.py`, which downloads or caches
+Yahoo Finance/yfinance data and validates OHLC fields. `src/factors.py`
+constructs leak-free factor values using current and earlier observations.
+`src/decision_engine.py` combines the factors with fixed weights and emits BUY,
+SELL or STAY OUT with an explanation. `src/risk_manager.py` calculates position
+size and execution costs, while `src/backtester.py` executes chronological,
+long-only, next-open simulations.
+
+`src/paper_trading.py` maintains runtime paper decisions and fills.
+`src/monitoring.py` and `src/system_health.py` check data, ledger and risk
+state. `src/research_insights.py` performs deterministic diagnostics, and
+`src/ai_evaluator.py` adds optional Groq-based explanation without changing
+the data or strategy rules.
+
+### Q2. Technical Decisions
+
+The project uses pandas and NumPy for deterministic historical calculations
+and yfinance for market data. Streamlit provides a Python-only dashboard with
+six research pages. Matplotlib and Plotly support charting, and CSV is the
+primary cache format. Parquet is optional because the application can operate
+without pyarrow.
+
+The NIFTYBEES strategy uses five normalized factors instead of literal
+fundamental CANSLIM criteria because an ETF has no quarterly earnings or
+management measures equivalent to a stock. Fixed weights and thresholds were
+selected as a transparent research system, not an adaptive ML model. The
+application deliberately exposes the strategy's negative historical result
+rather than optimizing for an impressive demo.
+
+Backtests execute close-time signals at the next open, which is an explicit
+anti-look-ahead convention for the available daily OHLC data. Conservative
+stop-first ordering is used when an intraday bar could reach both stop and
+target, acknowledging the limitation of daily OHLC granularity.
+
+Groq is optional. `ai_evaluator.py` is read-only and can explain deterministic
+results; it cannot update parameters, risk controls or paper orders.
+
+### Q3. Core Implementation & Engineering
+
+`compute_factors()` in `src/factors.py` implements:
+
+- Trend persistence from shifted short and long momentum percentiles.
+- Market regime from benchmark trend and volatility conditions.
+- Inverse volatility from rolling annualized asset volatility rank.
+- Volume accumulation from 20-day up/down volume ratios.
+- Overnight-to-intraday drift from close/open and open/previous-close returns.
+
+`_percentile_rank()` and `_bounded_map()` normalize values using rolling history.
+`assert_no_lookahead()` checks whether changing future rows changes earlier
+factor values.
+
+`DecisionEngine.generate()` calculates weighted contributions and applies the
+buy/sell thresholds and market-regime gate. `RiskManager.size_position()` limits
+quantity using risk budget, maximum allocation and available cash.
+`Backtester.run()` maintains cash and positions, applies commission, STT,
+slippage, stops, targets and drawdown breakers, and records trades and equity
+rows.
+
+`paper_trading.py` mirrors the next-open paper execution concept and separates
+paper state from the historical backtest. `reporting.py` aggregates metrics,
+benchmark comparisons and research outputs.
+
+### Q4. Challenges & Debugging
+
+A source-visible Yahoo Finance discontinuity was handled by preserving raw data
+and documenting a 2019 adjusted-data anomaly. The README records that the
+initial failure and permanent breaker analysis required correction; final
+corrected replay still underperformed the benchmark.
+
+The project uses chronological splits and negative-evidence outputs to reduce
+the risk of accidentally presenting an overfit or successful-looking backtest.
+The factor code uses shifted momentum and rolling mapping to reduce look-ahead.
+Daily bars still cannot prove exact intrabar stop/target order.
+
+Source-visible limitations include:
+
+- yfinance availability and adjusted-data quality are external dependencies.
+- The strategy is long-only and does not account for spread, market depth or
+  real broker constraints.
+- Paper fills are simulated, not real order fills.
+- Cloud paper state is documented as ephemeral.
+- The documented historical metrics are checked-in reports, not a guarantee of
+  future performance.
+
+### Q5. Evaluation & Improvements
+
+The repository includes eight test modules covering core factors, paper trading,
+monitoring, AI fallback, runtime config, cloud compatibility, system health and
+research diagnostics. Tests use Python `unittest`.
+
+Verified in the README are negative historical strategy results:
+
+- Strategy return: -15.14%
+- NIFTYBEES buy-and-hold return: 168.09%
+- NIFTY 50 buy-and-hold return: 141.73%
+- 148 completed trades
+- 29.05% win rate
+- 0.88 profit factor
+
+These metrics are historical report evidence. They were not re-executed in this
+README update. The repository also reports cost sensitivity and ablation checks,
+but no statistical bootstrap or walk-forward result was verified.
+
+Potential improvements include:
+
+- Walk-forward validation and bootstrap significance tests.
+- Explicit MAE/MFE and path-dependent exit analysis.
+- More robust corporate-action and discontinuity validation.
+- Alternative ETF and benchmark studies.
+- Durable external storage for paper decisions.
+- Independent parameter review before any live-risk change.
+- More explicit out-of-sample evaluation datasets and repeatable CI execution.
